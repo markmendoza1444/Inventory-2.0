@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory Management System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="modal.css">
+    <!-- QR Code Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- QR Code Scanner -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <div class="header-content">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <!-- Embedded Logo -->
+                    <img src="assets/logo.svg" alt="Tech4ED Logo" style="height: 50px; width: 50px; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+                    <div>
+                        <h1 style="font-size: 1.2rem; margin: 0; line-height: 1.2; color: white;">INVENTORY</h1>
+                        <div style="font-size: 0.7rem; color: rgba(255,255,255,0.8); font-weight: normal; text-transform: uppercase; letter-spacing: 1px;">Inventory Management Portal</div>
+                    </div>
+                </div>
+                <nav>
+                    <button onclick="navigateTo('dashboard')" class="nav-btn">Dashboard</button>
+                    <button onclick="navigateTo('stock')" class="nav-btn">Current Stock</button>
+                    <button onclick="navigateTo('transactions')" class="nav-btn">Transactions</button>
+                </nav>
+            </div>
+        </header>
+
+        <main id="main-content">
+            <!-- Content will be injected here -->
+        </main>
+    </div>
+
+    <!-- TEMPLATES -->
+
+    <!-- Dashboard Template -->
+    <template id="template-dashboard">
+        <div class="view-dashboard">
+            <div class="dashboard-header">
+                <h2>All Items</h2>
+                <div class="header-actions">
+                    <button id="btn-delete-selected" onclick="deleteSelectedItems()" class="btn btn-danger" style="display: none; margin-right: 10px;">Delete Selected</button>
+                    <button onclick="openCategoryModal()" class="btn btn-secondary" style="margin-right: 10px;">Manage Categories</button>
+                    <select id="category-filter" onchange="filterDashboard()" class="filter-select">
+                        <option value="all">All Categories</option>
+                        <option value="Uncategorized">Uncategorized</option>
+                    </select>
+                    <button onclick="navigateTo('add-item')" class="btn btn-primary">+ Add New Item</button>
+                </div>
+            </div>
+            
+            <div class="table-container">
+                <table class="inventory-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Available Stock</th>
+                        </tr>
+                    </thead>
+                    <tbody id="items-list">
+                        <!-- Items will be populated here -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="no-items" class="empty-state" style="display: none;">
+                <p>No items found in inventory.</p>
+                <button onclick="navigateTo('add-item')" class="btn btn-link">Create your first item</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Add Item Template -->
+    <template id="template-add-item">
+        <div class="view-add-item">
+            <div class="view-header">
+                <button onclick="navigateTo('dashboard')" class="btn-back">← Back</button>
+                <h2>Add New Item</h2>
+            </div>
+            <form id="add-item-form" onsubmit="handleAddItem(event)">
+                <div class="form-group">
+                    <label for="item-name">Item Name (e.g., System Unit)</label>
+                    <input type="text" id="item-name" required placeholder="Enter item name">
+                </div>
+
+                <div class="form-group">
+                    <label for="item-quantity">Quantity</label>
+                    <input type="number" id="item-quantity" min="1" value="1" required>
+                    <small style="color: var(--light-text); display: block; margin-top: 5px;">Number of items to add</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="item-category">Category</label>
+                    <select id="item-category" required>
+                        <option value="" disabled selected>Select a category</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="item-serial">Serial Number (ID)</label>
+                    <input type="text" id="item-serial" name="serial" placeholder="Leave empty to auto-generate">
+                    <small style="color: var(--light-text); display: block; margin-top: 5px;">
+                        Leave empty for auto-generated IDs.<br>
+                        <strong>For multiple items:</strong> Enter a base ID to generate sequential numbers (e.g., "PC-A" becomes "PC-A-1", "PC-A-2"...).
+                    </small>
+                </div>
+
+                <div class="parts-section">
+                    <div class="parts-header">
+                        <h3>Parts</h3>
+                        <button type="button" onclick="addPartInput()" class="btn btn-secondary btn-sm">+ Add Part</button>
+                    </div>
+                    <div id="parts-container">
+                        <!-- Part inputs will be added here -->
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Save Item</button>
+                </div>
+            </form>
+        </div>
+    </template>
+
+    <!-- Item Detail Template -->
+    <template id="template-item-detail">
+        <div class="view-item-detail">
+            <div class="view-header no-print" style="justify-content: space-between; align-items: center;">
+                <button onclick="navigateTo('dashboard')" class="btn-back">← Back to Dashboard</button>
+                <div style="display: flex; flex-direction: column; gap: 5px;">
+                    <button onclick="window.print()" class="btn btn-secondary">Print QR</button>
+                    <button id="btn-edit-detail" class="btn btn-warning" style="font-size: 0.85rem; padding: 4px 8px;">Edit Item</button>
+                </div>
+            </div>
+
+            <div class="detail-card">
+                <div class="detail-left">
+                    <div id="qrcode-container" class="qr-box"></div>
+                    <div class="item-status-display">
+                        <span id="detail-status" class="status-badge">Pending</span>
+                    </div>
+                    <div id="receive-action" class="receive-box no-print">
+                        <button onclick="markAsReceived()" class="btn btn-success full-width">Mark as Received</button>
+                    </div>
+                </div>
+                <div class="detail-right">
+                    <h1 id="detail-name">Item Name</h1>
+                    <div class="item-meta">
+                        <span id="detail-category" class="category-badge">Category</span>
+                        <span class="item-id">Serial Number: <span id="detail-id"></span></span>
+                    </div>
+                    
+                    <h3>Included Parts</h3>
+                    <div id="detail-parts" class="parts-list">
+                        <!-- Parts list -->
+                    </div>
+                    
+
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Current Stock Template -->
+    <template id="template-stock">
+        <div class="view-stock">
+            <div class="view-header">
+                <h2>Current Stock</h2>
+                <div class="header-actions">
+                    <button id="btn-delete-selected-stock" onclick="deleteSelectedItems()" class="btn btn-danger" style="display: none;">Delete Selected</button>
+                </div>
+            </div>
+
+            <div class="stats-cards">
+                <div class="stat-card stat-card-orange">
+                    <div class="stat-content">
+                        <h3>Total Items</h3>
+                        <p class="stat-number" id="total-items-count">0</p>
+                    </div>
+                    <div class="stat-icon">📦</div>
+                </div>
+                <div class="stat-card stat-card-purple">
+                    <div class="stat-content">
+                        <h3>Total Parts</h3>
+                        <p class="stat-number" id="total-parts-count">0</p>
+                    </div>
+                    <div class="stat-icon">⚙️</div>
+                </div>
+                <div class="stat-card stat-card-red">
+                    <div class="stat-content">
+                        <h3>Total Borrowed</h3>
+                        <p class="stat-number" id="total-borrowed-count">0</p>
+                    </div>
+                    <div class="stat-icon">📤</div>
+                </div>
+                <div class="stat-card stat-card-green">
+                    <div class="stat-content">
+                        <h3>Total Available</h3>
+                        <p class="stat-number" id="total-available-count">0</p>
+                    </div>
+                    <div class="stat-icon">📥</div>
+                </div>
+            </div>
+            
+            <div class="table-container">
+                <table class="inventory-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;"><input type="checkbox" id="select-all-stock" onchange="toggleSelectAll('stock')"></th>
+                            <th onclick="filterByCategory(this.textContent)">Category</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stock-list">
+                        <!-- Stock items will be populated here -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="no-stock" class="empty-state" style="display: none;">
+                <p>No items in stock.</p>
+            </div>
+        </div>
+    </template>
+
+    <!-- Transactions Template -->
+    <template id="template-transactions">
+        <div class="view-transactions">
+            <div class="view-header">
+                <h2>Transactions</h2>
+                <div class="header-actions">
+                    <select id="transaction-category-filter" onchange="filterTransactions()" class="filter-select">
+                        <option value="all">All Categories</option>
+                        <option value="Uncategorized">Uncategorized</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="transactions-container">
+                <!-- Borrow Panel -->
+                <div class="transaction-panel">
+                    <h3>Available for Borrowing</h3>
+                    <div class="table-container">
+                        <table class="inventory-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 40px;"><input type="checkbox" id="select-all-borrow" onchange="toggleSelectAllTransactions('borrow')"></th>
+                                    <th>Item Name</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="borrow-list">
+                                <!-- Available items will be populated here -->
+                            </tbody>
+                        </table>
+                        <div id="no-borrow" class="empty-state" style="display: none; padding: 20px; text-align: center;">
+                            <p>No items available to borrow.</p>
+                        </div>
+                    </div>
+                    <div class="panel-actions">
+                        <button id="btn-bulk-borrow" onclick="handleBulkBorrow()" class="btn btn-primary" disabled>Borrow Selected</button>
+                    </div>
+                </div>
+
+                <!-- Return Panel -->
+                <div class="transaction-panel">
+                    <h3>Currently Borrowed</h3>
+                    <div class="table-container">
+                        <table class="inventory-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 40px;"><input type="checkbox" id="select-all-return" onchange="toggleSelectAllTransactions('return')"></th>
+                                    <th>Item Name</th>
+                                    <th>Serial</th>
+                                </tr>
+                            </thead>
+                            <tbody id="return-list">
+                                <!-- Borrowed items will be populated here -->
+                            </tbody>
+                        </table>
+                        <div id="no-return" class="empty-state" style="display: none; padding: 20px; text-align: center;">
+                            <p>No items to return.</p>
+                        </div>
+                    </div>
+                    <div class="panel-actions">
+                        <button id="btn-bulk-return" onclick="handleBulkReturn()" class="btn btn-success" disabled>Return Selected</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Category Management Modal -->
+    <div id="category-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Manage Categories</h3>
+                <button class="modal-close" onclick="closeCategoryModal()">×</button>
+            </div>
+            <div class="category-list" id="category-list-container">
+                <!-- Categories will be populated here -->
+            </div>
+            <form class="add-category-form" onsubmit="handleAddCategory(event)">
+                <input type="text" id="new-category-input" placeholder="New Category Name" required>
+                <button type="submit" class="btn btn-primary">Add</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Stock Modal -->
+    <div id="modal-add-stock" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="add-stock-modal-title">Add Stock</h3>
+                <button class="modal-close" onclick="closeAddStockModal()">×</button>
+            </div>
+            
+            <div id="add-stock-selection-container" style="margin-bottom: 20px;">
+                <label for="stock-item-select" style="display: block; margin-bottom: 5px; font-weight: bold;">Select Item Type</label>
+                <select id="stock-item-select" style="width: 100%; padding: 10px; border: 1px solid #6b7280; border-radius: 0;"></select>
+            </div>
+
+            <div style="margin-bottom: 25px;">
+                <label for="stock-quantity-input" style="display: block; margin-bottom: 5px; font-weight: bold;">Quantity</label>
+                <input type="number" id="stock-quantity-input" value="1" min="1" style="width: 100%; padding: 10px; border: 1px solid #6b7280; border-radius: 0;" onkeydown="if(event.key === 'Enter') confirmAddStock()">
+            </div>
+
+            <div class="modal-actions" style="display: flex; gap: 10px;">
+                <button onclick="confirmAddStock()" class="btn btn-primary" style="flex: 1;">Add Stock</button>
+                <button onclick="closeAddStockModal()" class="btn btn-secondary" style="flex: 1;">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
